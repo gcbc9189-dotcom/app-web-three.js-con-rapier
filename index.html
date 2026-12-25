@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Bandeja: físicas en tu mano</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Veinte objetos que caen, chocan y rebotan. Inclina, toca o sacude el iPhone.">
+  <meta name="theme-color" content="#12352f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bandeja">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="scene" aria-label="Escena 3D con veinte objetos que caen y rebotan"></canvas>
+  <div id="hud">
+    <p id="message" role="status" aria-live="polite"></p>
+    <div id="actions">
+      <button id="sensor" type="button">Activar sensor</button>
+      <button id="fullscreen" type="button" hidden>Pantalla completa</button>
+    </div>
+  </div>
+  <noscript>Esta app necesita JavaScript.</noscript>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+:root { color-scheme: dark; --ink: #12352f; --cream: #fff1d6; --sun: #ffc233; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+  background: var(--ink); color: var(--cream);
+  font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
+}
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#hud {
+  position: fixed; inset: auto 0 0 0; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 0 max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+#message {
+  position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; translate: -50%;
+  margin: 0; width: max-content; max-width: min(34ch, calc(100vw - 32px)); padding: 10px 16px; border-radius: 14px; text-align: center;
+  font-size: 1rem; line-height: 1.35; text-wrap: balance; background: var(--ink);
+  opacity: 0; transition: opacity .25s;
+}
+#message.show { opacity: 1; }
+#actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+button {
+  pointer-events: auto; touch-action: manipulation; font: inherit; font-size: 1.0625rem; font-weight: 700;
+  min-height: 50px; padding: 0 24px; border: 0; border-radius: 25px;
+  background: var(--sun); color: var(--ink);
+}
+button:active { transform: scale(.97); }
+button:disabled { opacity: .6; }
+button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+#fullscreen { background: var(--cream); }
+[hidden] { display: none !important; }
