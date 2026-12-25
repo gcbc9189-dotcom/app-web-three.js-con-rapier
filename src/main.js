@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createWorld, roomSize, HEIGHT } from './world.js';
+import { createWorld, roomSize, FRAME, HEIGHT } from './world.js';
 import { listenSensors, requestSensorPermission } from './sensors.js';
 import { setupTouch } from './touch.js';
 import { createAudio } from './audio.js';
@@ -61,7 +61,7 @@ async function start() {
   function fitCamera({ width, depth }) {
     const corners = [];
     for (const x of [-1, 1]) for (const y of [-0.4, HEIGHT * 0.5]) for (const z of [-1, 1]) {
-      corners.push(new THREE.Vector3(x * (width / 2 + 0.3), y, z * (depth / 2 + 0.3)));
+      corners.push(new THREE.Vector3(x * (width / 2 + FRAME), y, z * (depth / 2 + FRAME)));
     }
     const v = new THREE.Vector3(), target = new THREE.Vector3();
     let near = 4, far = 60;

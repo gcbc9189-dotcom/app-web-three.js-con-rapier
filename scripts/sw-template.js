@@ -1,5 +1,5 @@
 // Generado al compilar: la lista y la versión salen del contenido de dist/.
-const PREFIX = 'bandeja-';
+const PREFIX = 'bandeja-'; // nombre original; cambiarlo dejaría cachés viejas sin borrar
 const CACHE = PREFIX + '__VERSION__';
 const FILES = __FILES__;
 

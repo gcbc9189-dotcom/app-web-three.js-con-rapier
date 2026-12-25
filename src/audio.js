@@ -1,4 +1,4 @@
-import { renderKnock, renderPlate } from './synth.js';
+import { SOUNDS, render } from './synth.js';
 
 const VARIANTS = 4;
 const MAX_VOICES = 28;
@@ -25,12 +25,9 @@ export function createAudio() {
       b.getChannelData(0).set(data);
       return b;
     };
-    const many = (render) => Array.from({ length: VARIANTS }, () => buffer(render()));
-    sounds = {
-      wood: many(() => renderKnock('wood', ctx.sampleRate)),
-      plastic: many(() => renderKnock('plastic', ctx.sampleRate)),
-      metal: many(() => renderPlate(0.12 + Math.random() * 0.36, 0.12 + Math.random() * 0.36, ctx.sampleRate)),
-    };
+    sounds = Object.fromEntries(SOUNDS.map((name) => [
+      name, Array.from({ length: VARIANTS }, () => buffer(render(name, ctx.sampleRate))),
+    ]));
   }
 
   /** Safari solo deja sonar tras un toque, y puede suspender el audio al salir de la app. */
@@ -63,21 +60,21 @@ export function createAudio() {
     source.start();
   }
 
-  /** bodies: [{ material, radius }] de uno o dos objetos; metal: si golpea la bandeja. */
-  function impact({ bodies, metal, speed, pan }) {
+  /** kinds: uno o dos objetos ('ball' | 'chalk'); surface: 'cloth' | 'cushion', si golpea la mesa. */
+  function impact({ kinds, surface, speed, pan }) {
     if (muted || ctx?.state !== 'running') return;
     const force = Math.min(1, speed / 9);
     const gain = force ** 1.3;
     if (gain < 0.012) return;
-    const cutoff = 900 + 13000 * force; // un golpe suave suena más apagado, no solo más bajo
-    for (const { material, radius } of bodies) {
-      const rate = (0.62 / radius) * (0.95 + Math.random() * 0.1); // más grande, más grave
-      voice(material, { gain: gain * (bodies.length > 1 ? 0.5 : 0.65), rate, cutoff, pan });
-    }
-    if (metal) {
-      // La madera, más blanda, excita menos los agudos del metal que el plástico.
-      const wood = bodies[0].material === 'wood';
-      voice('metal', { gain: gain * (wood ? 0.6 : 0.5), rate: 0.97 + Math.random() * 0.06, cutoff: cutoff * (wood ? 0.35 : 0.8), pan });
+    const cutoff = 1200 + 14000 * force; // un golpe suave suena más apagado, no solo más bajo
+    const rate = () => 0.95 + Math.random() * 0.1;
+    if (surface) {
+      // Manda la superficie blanda; del objeto apenas asoma el toque, amortiguado por la tela.
+      const heavy = kinds[0] === 'ball';
+      voice(surface, { gain: gain * (heavy ? 1 : 0.3), rate: rate() * (heavy ? 1 : 1.5), cutoff: cutoff * 0.4, pan });
+      voice(kinds[0], { gain: gain * (heavy ? 0.07 : 0.22), rate: rate(), cutoff: cutoff * 0.4, pan });
+    } else {
+      for (const kind of kinds) voice(kind, { gain: gain * 0.55, rate: rate(), cutoff, pan });
     }
   }
 

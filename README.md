@@ -1,10 +1,10 @@
-# Bandeja: físicas en tu mano
+# Billar: físicas en tu mano
 
-App web (Three.js + Rapier) para Safari en iPhone: 20 objetos que caen, chocan y rebotan.
+App web (Three.js + Rapier) para Safari en iPhone: una mesa de billar con 16 bolas y 4 tizas que caen, chocan y rebotan.
 
 - **Rozar** con el dedo: empuja. **Tocar**: salta.
 - **Activar sensor**: la gravedad sigue la inclinación; **sacudir** los lanza.
-- **Sonido** sintetizado por código (`src/synth.js`): madera y plástico contra una bandeja de metal, según fuerza, tamaño y posición.
+- **Sonido** sintetizado por código (`src/synth.js`): resina, tiza, paño y banda de goma, según fuerza y posición.
 - Funciona sin conexión tras la primera visita.
 
 ## Desarrollo

@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Bandeja: físicas en tu mano",
-  "short_name": "Bandeja",
-  "description": "Veinte objetos que caen, chocan y rebotan. Inclina, toca o sacude el iPhone.",
+  "name": "Billar: físicas en tu mano",
+  "short_name": "Billar",
+  "description": "Bolas de billar que caen, chocan y rebotan. Inclina, toca o sacude el iPhone.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
