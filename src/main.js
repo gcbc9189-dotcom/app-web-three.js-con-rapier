@@ -3,9 +3,11 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createWorld, roomSize, HEIGHT } from './world.js';
 import { listenSensors, requestSensorPermission } from './sensors.js';
 import { setupTouch } from './touch.js';
+import { createAudio } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
-const canvas = $('scene'), sensorButton = $('sensor'), fullscreenButton = $('fullscreen'), message = $('message');
+const canvas = $('scene'), sensorButton = $('sensor'), fullscreenButton = $('fullscreen'), message = $('message'), soundButton = $('sound');
+const audio = createAudio();
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
@@ -16,6 +18,13 @@ function say(text, ms = 5000) {
   message.classList.add('show');
   if (ms) messageTimer = setTimeout(() => message.classList.remove('show'), ms);
 }
+
+function showSound() {
+  soundButton.setAttribute('aria-pressed', String(!audio.muted));
+  soundButton.classList.toggle('off', audio.muted);
+}
+soundButton.addEventListener('click', () => { audio.toggle(); showSound(); });
+showSound();
 
 async function start() {
   // La cámara mira 48° hacia abajo: con el teléfono a unos 42°, como se
@@ -47,7 +56,7 @@ async function start() {
   const back = new THREE.Vector3(0, 0, 1).applyEuler(camera.rotation);
   const up = new THREE.Vector3(0, 1, 0).applyEuler(camera.rotation);
 
-  const world = await createWorld(scene);
+  const world = await createWorld(scene, { onImpact: audio.impact });
 
   function fitCamera({ width, depth }) {
     const corners = [];
@@ -145,7 +154,7 @@ async function start() {
     renderer.render(scene, camera);
   });
 
-  if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) window.__app = { world, camera, gravity };
+  if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) window.__app = { world, camera, gravity, audio };
 }
 
 // Safari en iPhone no permite que un botón ponga la página en pantalla

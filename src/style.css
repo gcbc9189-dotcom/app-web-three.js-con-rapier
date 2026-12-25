@@ -15,7 +15,7 @@ html, body {
 }
 #message {
   position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; translate: -50%;
-  margin: 0; width: max-content; max-width: min(34ch, calc(100vw - 32px)); padding: 10px 16px; border-radius: 14px; text-align: center;
+  margin: 0; width: max-content; max-width: min(34ch, calc(100vw - 136px)); padding: 10px 16px; border-radius: 14px; text-align: center;
   font-size: 1rem; line-height: 1.35; text-wrap: balance; background: var(--ink);
   opacity: 0; transition: opacity .25s;
 }
@@ -30,4 +30,11 @@ button:active { transform: scale(.97); }
 button:disabled { opacity: .6; }
 button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 #fullscreen { background: var(--cream); }
+#sound {
+  position: fixed; z-index: 1; top: calc(12px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
+  width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center;
+  background: transparent; color: var(--cream);
+}
+#sound .cross, #sound.off .waves { display: none; }
+#sound.off .cross { display: inline; }
 [hidden] { display: none !important; }

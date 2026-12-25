@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { brushed, woodGrain } from './textures.js';
 
 export const G = 14; // algo más que 9.81: a esta escala se siente más vivo
 export const HEIGHT = 5;
 const COUNT = 20;
-const COLORS = ['#ff5a3c', '#ffc233', '#fff1d6', '#4fb8f0', '#ff8fb8'];
+const MATERIALS = {
+  plastic: { colors: ['#ff5a3c', '#ffc233', '#4fb8f0', '#ff8fb8', '#3ecf8e'], density: 0.6, bounce: 1.1, roughness: 0.25 },
+  wood: { colors: ['#e0a765', '#b9733a', '#8a4f2a', '#efc48c'], density: 0.8, bounce: 0.8, roughness: 0.7 },
+};
+const MIN_IMPACT = 0.7; // m/s de cambio de velocidad; por debajo es un objeto apoyado
+const IMPACT_GAP = 0.07; // s entre dos sonidos de la misma pareja
 const rand = (a, b) => a + Math.random() * (b - a);
 
 const SHAPES = [
@@ -30,7 +36,7 @@ export function roomSize(aspect, pitch) {
   return { width: Math.max(4, area / depth), depth };
 }
 
-export async function createWorld(scene) {
+export async function createWorld(scene, { onImpact }) {
   await RAPIER.init();
   const world = new RAPIER.World({ x: 0, y: -G, z: 0 });
   world.timestep = 1 / 60;
@@ -38,12 +44,17 @@ export async function createWorld(scene) {
   const items = [];
   const walls = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   let wallColliders = [];
+  const events = new RAPIER.EventQueue(true);
+  const byCollider = new Map(); // identificador de collider → objeto
+  const lastSound = new Map();
+  let ceiling, clock = 0;
   let room = { width: 6, depth: 10 };
 
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#2a7a68', roughness: 0.85 }));
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#b4c0c6', metalness: 0.85, roughness: 0.75, roughnessMap: brushed() }));
   floor.receiveShadow = true;
   scene.add(floor);
-  const rimMaterial = new THREE.MeshStandardMaterial({ color: '#f3dfb8', roughness: 0.6 });
+  const rimMaterial = new THREE.MeshStandardMaterial({ color: '#d5dde0', metalness: 0.8, roughness: 0.35 });
+  const grain = woodGrain();
   const rims = Array.from({ length: 4 }, () => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), rimMaterial);
     m.castShadow = m.receiveShadow = true;
@@ -55,6 +66,7 @@ export async function createWorld(scene) {
     room = size;
     const { width: w, depth: d } = size, T = 2, h = HEIGHT / 2;
     wallColliders.forEach((c) => world.removeCollider(c, false));
+    lastSound.clear();
     // Paredes gruesas (4 m): nada las atraviesa ni sacudiendo muy fuerte.
     wallColliders = [
       [w, T, d, 0, -T, 0], [w, T, d, 0, HEIGHT + T, 0],
@@ -62,6 +74,7 @@ export async function createWorld(scene) {
       [w, h + 4, T, 0, h, -d / 2 - T], [w, h + 4, T, 0, h, d / 2 + T],
     ].map(([hx, hy, hz, x, y, z]) => world.createCollider(
       RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRestitution(0.6).setFriction(0.6), walls));
+    ceiling = wallColliders[1].handle; // el techo es invisible: no debe sonar
 
     floor.scale.set(w, 0.4, d); floor.position.y = -0.2;
     const t = 0.22, rh = 0.75, y = rh / 2 - 0.4;
@@ -84,8 +97,10 @@ export async function createWorld(scene) {
   function spawn() {
     const i = items.length;
     const { geometry, collider, radius, bounce } = SHAPES[i % SHAPES.length](rand(0.52, 0.72));
+    const material = i % 2 ? 'wood' : 'plastic'; // alternos: cada forma existe en ambos
+    const m = MATERIALS[material];
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-      color: COLORS[(i + Math.floor(i / 5)) % COLORS.length], roughness: 0.32, flatShading: geometry.type === 'IcosahedronGeometry',
+      color: m.colors[(i >> 1) % m.colors.length], roughness: m.roughness, map: material === 'wood' ? grain : null, flatShading: geometry.type === 'IcosahedronGeometry',
     }));
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
@@ -96,10 +111,28 @@ export async function createWorld(scene) {
       .setLinearDamping(0.08).setAngularDamping(0.25)
       .setCcdEnabled(true)
       .setCanSleep(false)); // dormidos ignorarían los cambios de gravedad
-    world.createCollider(collider.setRestitution(bounce).setFriction(0.5).setDensity(1), body);
-    const item = { mesh, body, radius, age: 0, prevP: new THREE.Vector3().copy(body.translation()), prevQ: new THREE.Quaternion().copy(body.rotation()) };
+    const c = world.createCollider(collider.setRestitution(Math.min(0.85, bounce * m.bounce)).setFriction(0.5).setDensity(m.density)
+      .setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS), body);
+    c.setContactForceEventThreshold((body.mass() * MIN_IMPACT) / world.timestep);
+    const item = { mesh, body, radius, material, age: 0, prevP: new THREE.Vector3().copy(body.translation()), prevQ: new THREE.Quaternion().copy(body.rotation()) };
     mesh.scale.setScalar(0.001);
     items.push(item);
+    byCollider.set(c.handle, item);
+  }
+
+  /** La fuerza del contacto dividida por la masa da el frenazo del golpe, en m/s. */
+  function reportImpact(e) {
+    const h1 = e.collider1(), h2 = e.collider2();
+    if (h1 === ceiling || h2 === ceiling) return;
+    const bodies = [byCollider.get(h1), byCollider.get(h2)].filter(Boolean);
+    if (!bodies.length) return;
+    const speed = (e.totalForceMagnitude() * world.timestep) / Math.min(...bodies.map((b) => b.body.mass()));
+    const pair = h1 < h2 ? `${h1}|${h2}` : `${h2}|${h1}`;
+    const before = lastSound.get(pair);
+    if (speed < MIN_IMPACT || (before !== undefined && clock - before < IMPACT_GAP)) return;
+    lastSound.set(pair, clock);
+    const x = bodies[0].body.translation().x / (room.width / 2);
+    onImpact({ bodies, metal: bodies.length === 1, speed, pan: THREE.MathUtils.clamp(x, -1, 1) * 0.6 });
   }
 
   let untilSpawn = 0, acc = 0;
@@ -112,7 +145,9 @@ export async function createWorld(scene) {
       untilSpawn -= world.timestep;
       if (items.length < COUNT && untilSpawn <= 0) { spawn(); untilSpawn = 0.09; }
       for (const it of items) { it.prevP.copy(it.body.translation()); it.prevQ.copy(it.body.rotation()); it.age += world.timestep; }
-      world.step();
+      clock += world.timestep;
+      world.step(events);
+      events.drainContactForceEvents(reportImpact);
       items.forEach(contain);
     }
     // Interpolar entre pasos: fluido también a 120 Hz.
