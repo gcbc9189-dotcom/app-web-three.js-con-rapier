@@ -15,8 +15,9 @@ test('sonidos válidos, normalizados y sin chasquido al terminar', () => {
   }
 });
 
+// Hay variación aleatoria: umbrales muy por debajo del mínimo medido en 300 muestras (1,75 y 15,8).
 test('cada material suena distinto', () => {
   const wood = renderKnock('wood', SR), plastic = renderKnock('plastic', SR), metal = renderPlate(0.3, 0.2, SR);
-  assert.ok(brightness(plastic) > brightness(wood) * 1.4, 'el plástico es más agudo que la madera');
-  assert.ok(rms(metal, 0.2, 0.25) > 20 * rms(wood, 0.2, 0.25), 'el metal sigue resonando');
+  assert.ok(brightness(plastic) > brightness(wood) * 1.2, 'el plástico es más agudo que la madera');
+  assert.ok(rms(metal, 0.2, 0.25) > 8 * rms(wood, 0.2, 0.25), 'el metal sigue resonando');
 });
