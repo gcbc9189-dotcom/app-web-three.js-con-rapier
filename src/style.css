@@ -1,8 +1,8 @@
-:root { color-scheme: dark; --ink: #12352f; --cream: #fff1d6; --sun: #ffc233; }
+:root { color-scheme: dark; --ink: #12352f; --felt: #17633f; --cream: #fff1d6; --sun: #ffc233; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
-  background: var(--ink); color: var(--cream);
+  background: var(--felt); color: var(--cream);
   font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   -webkit-text-size-adjust: 100%;
@@ -33,7 +33,7 @@ button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 #sound {
   position: fixed; z-index: 1; top: calc(12px + env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
   width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center;
-  background: transparent; color: var(--cream);
+  background: rgb(18 53 47 / .72); color: var(--cream);
 }
 #sound .cross, #sound.off .waves { display: none; }
 #sound.off .cross { display: inline; }

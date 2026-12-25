@@ -78,3 +78,26 @@ export const chalkTop = () => canvasTexture(128, 128, (g, w, h) => {
   g.fillStyle = worn;
   g.fillRect(0, 0, w, h);
 });
+
+/** Mancha suave de oclusión bajo cada objeto. */
+export const contactShade = () => canvasTexture(128, 128, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  r.addColorStop(0, 'rgba(0,20,10,.95)');
+  r.addColorStop(0.35, 'rgba(0,20,10,.6)');
+  r.addColorStop(1, 'rgba(0,20,10,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, w, w);
+});
+
+/** Oscurecimiento del paño junto a las bandas: refuerza la profundidad. */
+export const edgeShade = (width, depth) => canvasTexture(256, 256, (g, n) => {
+  const reach = 0.8; // metros
+  for (const [x0, y0, x1, y1] of [[0, 0, reach / width, 0], [1, 0, 1 - reach / width, 0], [0, 0, 0, reach / depth], [0, 1, 0, 1 - reach / depth]]) {
+    const r = g.createLinearGradient(x0 * n, y0 * n, x1 * n, y1 * n);
+    r.addColorStop(0, 'rgba(0,20,10,.5)');
+    r.addColorStop(0.4, 'rgba(0,20,10,.17)');
+    r.addColorStop(1, 'rgba(0,20,10,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, n, n);
+  }
+});

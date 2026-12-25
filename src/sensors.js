@@ -18,6 +18,19 @@ export function gravityFromOrientation(beta, gamma, screenAngle = 0) {
   };
 }
 
+/** Inclinación con la que se sostiene el teléfono: cuenta como mesa plana en el suelo. */
+export const REST_ANGLE = 35;
+const DEAD_ZONE = 0.022; // ~1,3°: absorbe el pulso de la mano
+
+/** De ejes de pantalla a ejes de la mesa (x derecha, y hacia el ojo, z hacia quien juega). */
+export function gravityOnTable(g, rest = REST_ANGLE) {
+  const s = Math.sin(rest * RAD), c = Math.cos(rest * RAD);
+  const x = g.x, z = -(g.y * c - g.z * s), y = g.y * s + g.z * c;
+  const slope = Math.hypot(x, z);
+  const k = slope > DEAD_ZONE ? (slope - DEAD_ZONE) / slope : 0;
+  return { x: x * k, y, z: z * k };
+}
+
 /**
  * Una sacudida es un tirón fuerte seguido de otro en sentido contrario.
  * Exigir el vaivén evita disparos al apoyar el teléfono o darle un golpe.

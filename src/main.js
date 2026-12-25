@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createWorld, roomSize, FRAME, HEIGHT } from './world.js';
-import { listenSensors, requestSensorPermission } from './sensors.js';
+import { createWorld, openingFor } from './world.js';
+import { createLighting, createWindowCamera } from './view.js';
+import { gravityOnTable, listenSensors, requestSensorPermission } from './sensors.js';
 import { setupTouch } from './touch.js';
 import { createAudio } from './audio.js';
 
@@ -27,75 +27,25 @@ soundButton.addEventListener('click', () => { audio.toggle(); showSound(); });
 showSound();
 
 async function start() {
-  // La cámara mira 48° hacia abajo: con el teléfono a unos 42°, como se
-  // sostiene al usarlo, la gravedad real apunta justo al piso de la escena.
-  const PITCH = THREE.MathUtils.degToRad(48);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#12352f');
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.45;
-  pmrem.dispose();
-
-  scene.add(new THREE.HemisphereLight('#fff6e5', '#1d4f45', 0.7));
-  const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
-  sun.position.set(-5, 12, 3);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = 4;
-  scene.add(sun, sun.target);
-
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-  camera.rotation.x = -PITCH;
-  const back = new THREE.Vector3(0, 0, 1).applyEuler(camera.rotation);
-  const up = new THREE.Vector3(0, 1, 0).applyEuler(camera.rotation);
-
-  const world = await createWorld(scene, { onImpact: audio.impact });
-
-  function fitCamera({ width, depth }) {
-    const corners = [];
-    for (const x of [-1, 1]) for (const y of [-0.4, HEIGHT * 0.5]) for (const z of [-1, 1]) {
-      corners.push(new THREE.Vector3(x * (width / 2 + FRAME), y, z * (depth / 2 + FRAME)));
-    }
-    const v = new THREE.Vector3(), target = new THREE.Vector3();
-    let near = 4, far = 60;
-    for (let i = 0; i < 24; i++) {
-      const dist = (near + far) / 2;
-      let min = 0, max = 0, side = 0;
-      target.set(0, 0, 0);
-      for (let k = 0; k < 6; k++) { // centrar en vertical
-        camera.position.copy(target).addScaledVector(back, dist);
-        camera.updateMatrixWorld();
-        min = Infinity; max = -Infinity; side = 0;
-        for (const c of corners) {
-          v.copy(c).project(camera);
-          min = Math.min(min, v.y); max = Math.max(max, v.y); side = Math.max(side, Math.abs(v.x));
-        }
-        target.addScaledVector(up, ((min + max) / 2) * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-      }
-      if (side > 0.98 || max - min > 1.94) near = dist; else far = dist;
-    }
-  }
+  const lighting = createLighting(scene, renderer);
+  let opening = openingFor(innerWidth / innerHeight);
+  const camera = createWindowCamera(() => opening);
+  const world = await createWorld(scene, { onImpact: (hit) => audio.impact(hit) });
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    const room = roomSize(camera.aspect, PITCH);
-    world.setRoom(room);
-    fitCamera(room);
-    const r = Math.hypot(room.width, room.depth, HEIGHT) / 2 + 0.5;
-    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 30 });
-    sun.shadow.camera.updateProjectionMatrix();
+    opening = openingFor(w / h);
+    world.setOpening(opening);
+    lighting.resize(opening.width, opening.depth);
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -103,15 +53,17 @@ async function start() {
   setupTouch(canvas, camera, world.items, { onTap: world.jump });
 
   // --- Sensores ---
-  const gravity = new THREE.Vector3(0, -1, 0), wanted = gravity.clone();
+  const gravity = new THREE.Vector3(0, -1, 0), wanted = gravity.clone(), viewed = gravity.clone();
+  const LEVEL = new THREE.Vector3(0, -1, 0);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let sensorAlive = false;
   listenSensors({
     onGravity(g) {
-      wanted.set(g.x, g.y, g.z).applyQuaternion(camera.quaternion); // pantalla → escena
+      wanted.copy(gravityOnTable(g));
       if (sensorAlive) return;
       sensorAlive = true;
       sensorButton.hidden = true;
-      say('Sensor activo. Inclina el teléfono para moverlos y sacúdelo para lanzarlos.');
+      say('Sensor activo. Inclina para rodar las bolas y sacude para lanzarlas.');
       keepAwake();
     },
     onShake: world.shake,
@@ -149,6 +101,9 @@ async function start() {
     const dt = Math.min(Math.max(now - last, 0) / 1000, 0.05); // tras una pausa no se recupera el tiempo perdido
     last = now;
     gravity.lerp(wanted, 1 - Math.exp(-dt * 14));
+    viewed.lerp(wanted, 1 - Math.exp(-dt * 7)); // la vista, más suave que la física
+    camera.follow(calm.matches ? LEVEL : viewed);
+    lighting.follow(viewed);
     world.setGravity(gravity);
     world.update(dt);
     renderer.render(scene, camera);

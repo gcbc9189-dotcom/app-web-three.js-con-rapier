@@ -1,33 +1,31 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ballTexture, chalkTop, felt, woodGrain } from './textures.js';
+import { ballTexture, chalkTop, contactShade, edgeShade, felt, woodGrain } from './textures.js';
 
 export const G = 14; // algo más que 9.81: a esta escala se siente más vivo
-export const HEIGHT = 5;
+const HEIGHT = 5.2; // tope invisible, ya por encima de la pantalla
 const COUNT = 20; // 16 bolas y 4 tizas
 const BALL = 0.56;
 const CHALK = 0.27;
-const CUSHION = 0.24, RAIL = 0.52, RAIL_TOP = 0.64, RAIL_BOTTOM = -0.45;
-export const FRAME = CUSHION + RAIL; // lo que sobresale la mesa del área de juego
+const CUSHION = 0.15, CUSHION_TOP = 0.72;
+export const RIM = 1.5; // profundidad de la mesa: de la pantalla al paño
 const MIN_IMPACT = 0.7; // m/s de cambio de velocidad; por debajo es un objeto apoyado
 const IMPACT_GAP = 0.07; // s entre dos sonidos de la misma pareja
 const rand = (a, b) => a + Math.random() * (b - a);
 
-/** Proporciones de la mesa para que llene la pantalla, sea vertical u horizontal. */
-export function roomSize(aspect, pitch) {
-  const k = aspect * 0.86; // la perspectiva acorta el fondo
-  const a = k * Math.sin(pitch), b = k * HEIGHT * 0.6 * Math.cos(pitch), area = 58;
-  const depth = Math.max(4, (-b + Math.sqrt(b * b + 4 * a * area)) / (2 * a));
-  return { width: Math.max(4, area / depth), depth };
+/** Boca de la mesa, con la proporción exacta de la pantalla. */
+export function openingFor(aspect) {
+  const width = Math.sqrt(72 * aspect);
+  return { width, depth: width / aspect, height: RIM };
 }
 
 function createTable(scene) {
   const feltMap = felt();
-  const cloth = new THREE.MeshStandardMaterial({ color: '#1f8a55', roughness: 1, map: feltMap, envMapIntensity: 0.35 });
-  const cushionCloth = new THREE.MeshStandardMaterial({ color: '#1b7a4b', roughness: 1, envMapIntensity: 0.35 });
+  const cloth = new THREE.MeshStandardMaterial({ color: '#1f8f58', roughness: 1, map: feltMap, bumpMap: feltMap, bumpScale: 1.2, envMapIntensity: 0.4 });
+  const cushionCloth = new THREE.MeshStandardMaterial({ color: '#1c8250', roughness: 1, envMapIntensity: 0.4 });
   const grain = woodGrain();
-  grain.repeat.set(2, 0.6);
+  grain.repeat.set(2, 0.5);
   const wood = new THREE.MeshStandardMaterial({ color: '#8a4a26', roughness: 0.45, map: grain });
   const box = new THREE.BoxGeometry(1, 1, 1);
 
@@ -42,36 +40,32 @@ function createTable(scene) {
   // Cada lado se modela a lo largo de x y luego se gira: así la veta sigue la tabla.
   const sides = [0, 1, 2, 3].map((i) => ({ rail: add(wood), cushion: add(cushionCloth), angle: (i * Math.PI) / 2 }));
 
-  const sights = new THREE.InstancedMesh(new THREE.CircleGeometry(0.075, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f6eedb', roughness: 0.3 }), 20);
-  sights.receiveShadow = true;
-  sights.frustumCulled = false;
-  scene.add(sights);
+  const edges = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+  edges.position.y = 0.004;
+  edges.renderOrder = 1;
+  scene.add(edges);
 
-  return function layout(w, d) {
-    bed.scale.set(w, 0.4, d);
+  return function layout({ width, depth }) {
+    const play = { width: width - CUSHION * 2, depth: depth - CUSHION * 2 };
+    bed.scale.set(width, 0.4, depth);
     bed.position.y = -0.2;
-    feltMap.repeat.set(w / 3, d / 3);
-    const matrix = new THREE.Matrix4();
-    let sight = 0;
+    feltMap.repeat.set(width / 2.6, depth / 2.6);
+    edges.scale.set(play.width, 1, play.depth);
+    edges.material.map?.dispose();
+    edges.material.map = edgeShade(play.width, play.depth);
+    edges.material.needsUpdate = true;
     for (const [i, { rail, cushion, angle }] of sides.entries()) {
-      const across = i % 2 === 0; // lados del frente y del fondo
-      const length = across ? w : d, half = (across ? d : w) / 2;
+      const across = i % 2 === 0; // lados de arriba y de abajo
+      const length = across ? width : depth, half = (across ? depth : width) / 2;
       const place = (mesh, long, bottom, top, thick, offset) => {
         mesh.scale.set(long, top - bottom, thick);
         mesh.position.set(Math.sin(angle) * offset, (top + bottom) / 2, Math.cos(angle) * offset);
         mesh.rotation.y = angle;
       };
-      place(cushion, length + (across ? CUSHION * 2 : 0), 0, RAIL_TOP - 0.05, CUSHION, half + CUSHION / 2);
-      place(rail, length + CUSHION * 2 + (across ? RAIL * 2 : 0), RAIL_BOTTOM, RAIL_TOP, RAIL, half + CUSHION + RAIL / 2);
-      const n = length === Math.max(w, d) ? 7 : 3; // marcas de puntería, como en una mesa real
-      for (let k = 1; k <= n; k++) {
-        const along = (k / (n + 1) - 0.5) * length, out = half + CUSHION + RAIL / 2;
-        matrix.makeTranslation(Math.sin(angle) * out + Math.cos(angle) * along, RAIL_TOP + 0.006, Math.cos(angle) * out - Math.sin(angle) * along);
-        sights.setMatrixAt(sight++, matrix);
-      }
+      place(cushion, across ? length : length - CUSHION * 2, 0, CUSHION_TOP, CUSHION, half - CUSHION / 2);
+      place(rail, length + (across ? 2 : 0), -0.4, RIM, 1, half + 0.5);
     }
-    sights.count = sight;
-    sights.instanceMatrix.needsUpdate = true;
+    return play;
   };
 }
 
@@ -107,17 +101,19 @@ export async function createWorld(scene, { onImpact }) {
   const events = new RAPIER.EventQueue(true);
   const byCollider = new Map(); // identificador de collider → objeto
   const surfaces = new Map(); // identificador de collider → sonido de esa superficie
-  const lastSound = new Map();
+  const contacts = new Map(); // pareja de colliders → último contacto
   let clock = 0;
   let room = { width: 6, depth: 10 };
   const layoutTable = createTable(scene);
   const pieces = createPieces();
+  const contactMaterial = new THREE.MeshBasicMaterial({ map: contactShade(), transparent: true, depthWrite: false });
+  const contactGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-  function setRoom(size) {
-    room = size;
-    const { width: w, depth: d } = size, T = 2, h = HEIGHT / 2;
+  function setOpening(size) {
+    room = layoutTable(size);
+    const { width: w, depth: d } = room, T = 2, h = HEIGHT / 2;
     wallColliders.forEach((c) => world.removeCollider(c, false));
-    lastSound.clear();
+    contacts.clear();
     surfaces.clear();
     // Paredes gruesas (4 m): nada las atraviesa ni sacudiendo muy fuerte.
     // Los rebotes se multiplican con el de cada objeto: el paño frena, la goma devuelve.
@@ -131,7 +127,6 @@ export async function createWorld(scene, { onImpact }) {
       surfaces.set(c.handle, sound);
       return c;
     });
-    layoutTable(w, d);
     items.forEach(contain);
   }
 
@@ -150,6 +145,9 @@ export async function createWorld(scene, { onImpact }) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
+    const contact = new THREE.Mesh(contactGeometry, contactMaterial.clone());
+    contact.renderOrder = 2;
+    scene.add(contact);
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(rand(-1, 1) * (room.width / 2 - 1), HEIGHT - 0.8, rand(-1, 1) * (room.depth / 2 - 1))
       .setRotation(new THREE.Quaternion().random())
@@ -159,7 +157,7 @@ export async function createWorld(scene, { onImpact }) {
       .setCanSleep(false)); // dormidos ignorarían los cambios de gravedad
     const c = world.createCollider(collider.setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS), body);
     c.setContactForceEventThreshold((body.mass() * MIN_IMPACT) / world.timestep);
-    const item = { kind, mesh, body, radius, age: 0, prevP: new THREE.Vector3().copy(body.translation()), prevQ: new THREE.Quaternion().copy(body.rotation()) };
+    const item = { kind, mesh, contact, body, radius, age: 0, prevP: new THREE.Vector3().copy(body.translation()), prevQ: new THREE.Quaternion().copy(body.rotation()) };
     mesh.scale.setScalar(0.001);
     items.push(item);
     byCollider.set(c.handle, item);
@@ -174,9 +172,14 @@ export async function createWorld(scene, { onImpact }) {
     if (!bodies.length) return;
     const speed = (e.totalForceMagnitude() * world.timestep) / Math.min(...bodies.map((b) => b.body.mass()));
     const pair = h1 < h2 ? `${h1}|${h2}` : `${h2}|${h1}`;
-    const before = lastSound.get(pair);
-    if (speed < MIN_IMPACT || (before !== undefined && clock - before < IMPACT_GAP)) return;
-    lastSound.set(pair, clock);
+    const last = contacts.get(pair) ?? { sounded: -1, pressed: -1, speed: 0 };
+    // Un objeto encajado presiona igual en cada paso: eso no es un golpe.
+    const steady = clock - last.pressed < world.timestep * 1.5 && speed < last.speed * 1.6;
+    last.pressed = clock;
+    last.speed = speed;
+    contacts.set(pair, last);
+    if (steady || speed < MIN_IMPACT || clock - last.sounded < IMPACT_GAP) return;
+    last.sounded = clock;
     const x = bodies[0].body.translation().x / (room.width / 2);
     onImpact({ kinds: bodies.map((b) => b.kind), surface, speed, pan: THREE.MathUtils.clamp(x, -1, 1) * 0.6 });
   }
@@ -202,6 +205,11 @@ export async function createWorld(scene, { onImpact }) {
       it.mesh.position.lerpVectors(it.prevP, p.copy(it.body.translation()), k);
       it.mesh.quaternion.slerpQuaternions(it.prevQ, q.copy(it.body.rotation()), k);
       it.mesh.scale.setScalar(Math.min(1, 0.05 + it.age / 0.15));
+      // Penumbra de contacto: se abre y se desvanece al separarse del paño.
+      const lift = Math.max(0, it.mesh.position.y - it.radius);
+      it.contact.position.set(it.mesh.position.x, 0.008, it.mesh.position.z);
+      it.contact.scale.setScalar(it.radius * (2.7 + lift * 1.5));
+      it.contact.material.opacity = Math.max(0, 0.75 - lift * 0.55);
     }
   }
 
@@ -221,7 +229,7 @@ export async function createWorld(scene, { onImpact }) {
   }
 
   return {
-    items, setRoom, update,
+    items, setOpening, update,
     setGravity: (v) => { world.gravity = { x: v.x * G, y: v.y * G, z: v.z * G }; },
     jump: (item) => launch(item, 8.5, 0.6),
     shake: () => items.forEach((it) => launch(it, rand(8, 12), 3)),
